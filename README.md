@@ -36,6 +36,17 @@ WEB_PORT=5174 docker compose up --build
 
 Stop: `Ctrl+C` or `docker compose down`.
 
+## Frontend (Phase 3)
+
+The **web** app is a Bulma-styled calculator form: pick **operation**, enter **a** and **b**, then **Calculate**. Results and validation errors come from **`POST /v1/calculate`** (same contract as [`api/docs/openapi.yaml`](api/docs/openapi.yaml)).
+
+- **Docker / Vite dev:** leave **`VITE_API_BASE`** unset so the browser calls **relative** `/v1/calculate` on the Vite origin; the dev server **proxies** `/v1` to the API (see `web/vite.config.ts`).
+- **Static build on another origin:** set **`VITE_API_BASE`** at build time (see [`web/.env.example`](web/.env.example)).
+
+```bash
+cd web && npm test && npm run build
+```
+
 ## API usage
 
 Calculator logic runs on the server. **`POST /v1/calculate`** accepts JSON `{ "op", "a", "b" }` with `op` in `add` | `subtract` | `multiply` | `divide`. See the **OpenAPI 3** contract for schemas, headers, and all response codes.
@@ -128,6 +139,8 @@ api/                 # Go module: calc-excercise/api
   Dockerfile       # Production-oriented image
   Dockerfile.dev   # Dev image used by compose
 web/               # Vite + React + TypeScript + Bulma
+  src/api/         # fetch client for /v1/calculate
+  .env.example     # optional VITE_API_BASE
   Dockerfile.dev   # Dev image used by compose
 docker-compose.yml
 .env.example

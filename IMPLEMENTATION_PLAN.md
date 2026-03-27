@@ -11,9 +11,9 @@
 | **0** — Repo & tooling | **Done** | `api/` + `web/`, version pins, Docker Compose as default dev path, `go test` / `npm test` / `npm run build` documented |
 | **1** — Domain + HTTP | **Done** | `internal/domain` + `internal/app` + `internal/httpserver`; `POST /v1/calculate`; CORS, body limit, request ID, rate limit, recovery; stable JSON errors |
 | **2** — OpenAPI | **Done** | `api/docs/openapi.yaml` + `redocly.yaml`; README API section aligned with spec |
-| **3** — Frontend UI | Pending | Bulma calculator UI calling API |
+| **3** — Frontend UI | **Done** | Bulma form, `fetch` + stable error envelope, Vitest + RTL + API client tests |
 | **4** — Docker polish | Partial | Compose exists; align README if ports/env change |
-| **5** — Tests & coverage | Partial | Go domain + HTTP tests; add coverage docs / web tests as needed |
+| **5** — Tests & coverage | Partial | Go domain + HTTP tests; web tests for App + `calculate` client; document coverage commands |
 
 ---
 
@@ -295,6 +295,7 @@ Expose minimally in OpenAPI or a short “Operational endpoints” section in RE
 
 - **Do:** Bulma layout; form for op + operands; `fetch` with error handling; mobile-friendly (viewport meta, stacked controls).
 - **Acceptance:** Works against local API; shows server validation errors; no business logic beyond UX hints.
+- **Status (done):** `web/src/App.tsx` + `web/src/api/calculate.ts`; client-side hints for empty/invalid numerics; server messages for API errors; tests in `App.test.tsx` and `calculate.test.ts`; RTL `cleanup` in `src/test/setup.ts`.
 
 ### Phase 4 — Docker & docs
 
