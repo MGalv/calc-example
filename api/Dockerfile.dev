@@ -1,0 +1,13 @@
+# Development: Go toolchain + module cache; source mounted by compose.
+FROM golang:1.23-bookworm
+
+WORKDIR /src
+
+COPY go.mod ./
+RUN go mod download
+
+COPY . .
+
+EXPOSE 8080
+
+CMD ["go", "run", "./cmd/server"]

@@ -6,39 +6,46 @@ Monorepo layout: **`api/`** (Go REST service) and **`web/`** (React 19 + TypeScr
 
 | Tool | Purpose | Notes |
 |------|---------|--------|
-| [goenv](https://github.com/go-nvm/goenv) + Go | API | **`goenv`** reads **`.go-version`** (1.23.6). Alternatively, **Homebrew** `go` works if it satisfies the `go` directive in `api/go.mod`. |
-| [nvm](https://github.com/nvm-sh/nvm) + Node | Frontend | **`nvm install`** / **`nvm use`** — **`.nvmrc`** pins Node **22** (matches Vite 6 / React 19). |
-| Docker | Later phases | Dev/prod parity (Phase 4). |
+| **Docker** + **Docker Compose** | **Default dev environment** | Run API + web without local Go/Node. |
+| [goenv](https://github.com/go-nvm/goenv) + Go | Optional (local `go test` / IDE) | **`goenv`** reads **`.go-version`** (1.23.6). Homebrew `go` is fine if it satisfies `api/go.mod`. |
+| [nvm](https://github.com/nvm-sh/nvm) + Node | Optional (local `npm test` / `npm run build`) | **`.nvmrc`** pins Node **22**. |
 
 ### Version pins (authoritative)
 
-- **Go:** `1.23.6` — see **`.go-version`**
-- **Node:** `22` — see **`.nvmrc`** (use an LTS release that satisfies `engines.node` in `web/package.json`, e.g. `22.12+`)
+- **Go:** `1.23.6` — see **`.go-version`** (Docker API images use **Go 1.23** bookworm)
+- **Node:** `22` — see **`.nvmrc`**
+
+## Quick start (Docker Compose)
+
+From the **repository root**:
 
 ```bash
-# From repo root
-goenv install 1.23.6   # if missing
-goenv local              # picks up .go-version
-
-cd web && nvm install && nvm use
+docker compose up --build
 ```
 
-## Quick start (Phase 0)
+- **API:** [http://localhost:8080](http://localhost:8080) — `GET /healthz` and `GET /readyz` return `{"status":"ok"}`
+- **Web (Vite dev):** [http://localhost:5173](http://localhost:5173)
 
-### API
+The web container proxies **`/v1/*`** to the API service (`VITE_DOCKER_API=http://api:8080`), so the browser talks to Vite only and avoids CORS during development.
+
+**Ports:** override with **`API_PORT`** / **`WEB_PORT`** (see [`.env.example`](.env.example)). If **5173** is already in use on your machine, e.g.:
 
 ```bash
-cd api
-go test ./...
+WEB_PORT=5174 docker compose up --build
 ```
 
-### Web
+Stop: `Ctrl+C` or `docker compose down`.
+
+## Local tooling (optional)
+
+Useful for fast iteration without Docker, or CI-style checks:
 
 ```bash
-cd web
-npm install
-npm test
-npm run build
+# API
+cd api && go test ./...
+
+# Web (use nvm so Node matches .nvmrc)
+cd web && npm install && npm test && npm run build
 ```
 
 ### One-liners from repo root
@@ -48,13 +55,24 @@ npm run build
 (cd web && npm test && npm run build)
 ```
 
-**Phase 0 acceptance:** both commands exit 0 (use `nvm use` in `web/` so Node matches `.nvmrc`).
+## Production API image (no Compose required)
+
+```bash
+docker build -f api/Dockerfile -t calc-api:local ./api
+docker run --rm -p 8080:8080 calc-api:local
+```
 
 ## Project layout
 
 ```
-api/          # Go module: calc-excercise/api
-web/          # Vite + React + TypeScript + Bulma
+api/                 # Go module: calc-excercise/api
+  cmd/server/      # HTTP entrypoint (health/readiness for now)
+  Dockerfile       # Production-oriented image
+  Dockerfile.dev   # Dev image used by compose
+web/               # Vite + React + TypeScript + Bulma
+  Dockerfile.dev   # Dev image used by compose
+docker-compose.yml
+.env.example
 ```
 
 ## License
