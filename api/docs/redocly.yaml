@@ -1,0 +1,8 @@
+extends:
+  - recommended
+
+rules:
+  # Local dev URLs are intentional for this repo.
+  no-server-example.com: off
+  # Health probes only return 2xx/5xx in this implementation.
+  operation-4xx-response: off

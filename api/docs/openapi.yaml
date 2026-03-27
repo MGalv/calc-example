@@ -1,0 +1,289 @@
+openapi: 3.0.3
+info:
+  title: Calculator API
+  version: "1.0"
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+  description: |
+    JSON REST API for server-side binary calculator operations.
+
+    * Request bodies are limited to **16 KiB** (`application/json` only).
+    * Responses use a stable error envelope (`error.code`, `error.message`, `error.request_id`).
+    * `X-Request-ID` is echoed on every response when present; otherwise the server generates one.
+
+# Public API — no authentication in this exercise.
+security: []
+
+servers:
+  - url: http://localhost:8080
+    description: Local (default Docker / `go run`)
+  - url: http://127.0.0.1:8080
+    description: Local loopback
+
+tags:
+  - name: Health
+    description: Process liveness and readiness
+  - name: Calculator
+    description: Calculator operations
+
+paths:
+  /healthz:
+    get:
+      tags: [Health]
+      operationId: getHealthz
+      summary: Liveness probe
+      description: Returns 200 when the process is serving HTTP.
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+              examples:
+                ok:
+                  value:
+                    status: ok
+        "503":
+          description: Reserved — service unavailable when dependencies fail (not used yet).
+          content: {}
+
+  /readyz:
+    get:
+      tags: [Health]
+      operationId: getReadyz
+      summary: Readiness probe
+      description: Currently mirrors liveness; extend when dependencies exist.
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+        "503":
+          description: Reserved — not ready to serve traffic (not used yet).
+          content: {}
+
+  /v1/calculate:
+    post:
+      tags: [Calculator]
+      operationId: calculate
+      summary: Perform a binary calculation
+      description: |
+        Executes `op` on operands `a` and `b`. Operands must be finite JSON numbers (not NaN/Inf).
+
+        Other HTTP methods on this path return **405** with the standard error envelope.
+      parameters:
+        - $ref: "#/components/parameters/XRequestID"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CalculateRequest"
+            examples:
+              add:
+                summary: Addition
+                value:
+                  op: add
+                  a: 2
+                  b: 3
+              divideByZero:
+                summary: Division by zero (422)
+                value:
+                  op: divide
+                  a: 1
+                  b: 0
+      responses:
+        "200":
+          description: Result of the operation
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CalculateSuccess"
+              examples:
+                ok:
+                  value:
+                    data:
+                      result: 5
+        "400":
+          description: Validation or parse error
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                badJson:
+                  value:
+                    error:
+                      code: VALIDATION_ERROR
+                      message: invalid JSON
+                      request_id: 550e8400e29b41d4a716446655440000
+        "405":
+          description: Method not allowed (only POST is supported)
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "413":
+          description: Request body exceeds size limit
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                tooLarge:
+                  value:
+                    error:
+                      code: PAYLOAD_TOO_LARGE
+                      message: request body too large
+                      request_id: 550e8400e29b41d4a716446655440000
+        "422":
+          description: Domain error (e.g. division by zero)
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                divZero:
+                  value:
+                    error:
+                      code: DIVISION_BY_ZERO
+                      message: division by zero is not allowed
+                      request_id: 550e8400e29b41d4a716446655440000
+        "429":
+          description: Too many requests (per-IP rate limit)
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected server error (no stack trace in body)
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                internal:
+                  value:
+                    error:
+                      code: INTERNAL_ERROR
+                      message: an unexpected error occurred
+                      request_id: 550e8400e29b41d4a716446655440000
+
+components:
+  parameters:
+    XRequestID:
+      name: X-Request-ID
+      in: header
+      required: false
+      description: Client-supplied correlation ID; echoed in the response.
+      schema:
+        type: string
+        minLength: 1
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: Reserved for future mutating APIs; ignored by current implementation.
+      schema:
+        type: string
+
+  headers:
+    XRequestID:
+      description: Correlation ID for the request (client-provided or server-generated).
+      schema:
+        type: string
+
+  schemas:
+    HealthStatus:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [ok]
+
+    CalculateRequest:
+      type: object
+      required: [op, a, b]
+      additionalProperties: false
+      properties:
+        op:
+          type: string
+          description: Binary operation name.
+          enum: [add, subtract, multiply, divide]
+        a:
+          type: number
+          format: double
+          description: Left operand.
+        b:
+          type: number
+          format: double
+          description: Right operand.
+
+    CalculateSuccess:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [result]
+          properties:
+            result:
+              type: number
+              format: double
+
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, request_id]
+          properties:
+            code:
+              type: string
+              description: Stable machine-readable error code.
+              enum:
+                - VALIDATION_ERROR
+                - DIVISION_BY_ZERO
+                - PAYLOAD_TOO_LARGE
+                - RATE_LIMITED
+                - INTERNAL_ERROR
+            message:
+              type: string
+              description: Human-readable message safe for clients.
+            request_id:
+              type: string
+              description: Correlation ID for this request.

@@ -10,7 +10,7 @@
 | ----- | ------ | ------- |
 | **0** — Repo & tooling | **Done** | `api/` + `web/`, version pins, Docker Compose as default dev path, `go test` / `npm test` / `npm run build` documented |
 | **1** — Domain + HTTP | **Done** | `internal/domain` + `internal/app` + `internal/httpserver`; `POST /v1/calculate`; CORS, body limit, request ID, rate limit, recovery; stable JSON errors |
-| **2** — OpenAPI | Pending | `api/docs/openapi.yaml` |
+| **2** — OpenAPI | **Done** | `api/docs/openapi.yaml` + `redocly.yaml`; README API section aligned with spec |
 | **3** — Frontend UI | Pending | Bulma calculator UI calling API |
 | **4** — Docker polish | Partial | Compose exists; align README if ports/env change |
 | **5** — Tests & coverage | Partial | Go domain + HTTP tests; add coverage docs / web tests as needed |
@@ -289,6 +289,7 @@ Expose minimally in OpenAPI or a short “Operational endpoints” section in RE
 
 - **Do:** `openapi.yaml` in `api/docs/`; `swag` or `oapi-codegen` **or** hand-maintained spec that matches handlers; regenerate or verify in CI/script later optional.
 - **Acceptance:** README “API usage” section copies real paths and examples; spec matches implementation.
+- **Status (done):** Hand-maintained **`api/docs/openapi.yaml`** (operations, schemas, error codes, headers). **`api/docs/redocly.yaml`** configures Redocly CLI lint. README links the spec and documents `npx @redocly/cli lint`.
 
 ### Phase 3 — Frontend
 

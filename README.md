@@ -36,9 +36,21 @@ WEB_PORT=5174 docker compose up --build
 
 Stop: `Ctrl+C` or `docker compose down`.
 
-## API (Phase 1)
+## API usage
 
-Calculator logic runs on the server. **`POST /v1/calculate`** accepts JSON `{ "op", "a", "b" }` with `op` in `add` | `subtract` | `multiply` | `divide`.
+Calculator logic runs on the server. **`POST /v1/calculate`** accepts JSON `{ "op", "a", "b" }` with `op` in `add` | `subtract` | `multiply` | `divide`. See the **OpenAPI 3** contract for schemas, headers, and all response codes.
+
+### OpenAPI
+
+The machine-readable contract lives at **`api/docs/openapi.yaml`**. Lint it (optional, requires Node / `npx`):
+
+```bash
+cd api/docs && npx @redocly/cli lint openapi.yaml
+```
+
+### Curl examples
+
+These match the paths and shapes in `openapi.yaml` (default base URL `http://localhost:8080`).
 
 **Success (200):**
 
@@ -98,6 +110,7 @@ docker run --rm -p 8080:8080 calc-api:local
 
 ```
 api/                 # Go module: calc-excercise/api
+  docs/            # openapi.yaml (+ redocly.yaml for lint)
   cmd/server/      # HTTP entrypoint
   internal/domain/ # Pure calculator + errors
   internal/app/    # Use case + error mapping
