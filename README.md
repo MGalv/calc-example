@@ -42,11 +42,21 @@ Calculator logic runs on the server. **`POST /v1/calculate`** accepts JSON `{ "o
 
 ### OpenAPI
 
-The machine-readable contract lives at **`api/docs/openapi.yaml`**. Lint it (optional, requires Node / `npx`):
+The machine-readable contract lives at **`api/docs/openapi.yaml`**.
+
+Lint the spec **without installing Node locally** (uses the same Node 22 image family as `web`):
+
+```bash
+docker compose --profile lint run --rm openapi-lint
+```
+
+Or with a local Node / `npx`:
 
 ```bash
 cd api/docs && npx @redocly/cli lint openapi.yaml
 ```
+
+This does **not** start with `docker compose up` by design (lint is a one-shot check). Default `up` still only runs **`api`** + **`web`**.
 
 ### Curl examples
 

@@ -39,5 +39,21 @@ services:
         "npm ci && exec npm run dev -- --host 0.0.0.0 --port 5173",
       ]
 
+  # OpenAPI lint (not started by `docker compose up`). Run:
+  #   docker compose --profile lint run --rm openapi-lint
+  openapi-lint:
+    profiles:
+      - lint
+    image: node:22-bookworm-slim
+    working_dir: /work
+    volumes:
+      - ./api/docs:/work
+    command:
+      [
+        "sh",
+        "-c",
+        "npx --yes @redocly/cli lint openapi.yaml",
+      ]
+
 volumes:
   web_node_modules:
