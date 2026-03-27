@@ -6,7 +6,7 @@ Monorepo layout: **`api/`** (Go REST service) and **`web/`** (React 19 + TypeScr
 
 | Tool | Purpose | Notes |
 |------|---------|--------|
-| [goenv](https://github.com/go-nvm/goenv) + Go | API | Install/update Go via Homebrew; `goenv` reads **`.go-version`**. |
+| [goenv](https://github.com/go-nvm/goenv) + Go | API | **`goenv`** reads **`.go-version`** (1.23.6). Alternatively, **Homebrew** `go` works if it satisfies the `go` directive in `api/go.mod`. |
 | [nvm](https://github.com/nvm-sh/nvm) + Node | Frontend | **`nvm install`** / **`nvm use`** — **`.nvmrc`** pins Node **22** (matches Vite 6 / React 19). |
 | Docker | Later phases | Dev/prod parity (Phase 4). |
 
@@ -47,6 +47,8 @@ npm run build
 (cd api && go test ./...)
 (cd web && npm test && npm run build)
 ```
+
+**Phase 0 acceptance:** both commands exit 0 (use `nvm use` in `web/` so Node matches `.nvmrc`).
 
 ## Project layout
 
