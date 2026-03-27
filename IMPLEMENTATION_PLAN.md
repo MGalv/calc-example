@@ -4,16 +4,29 @@
 
 **Default stance:** boring and correct over clever.
 
+### Delivery status
+
+| Phase | Status | Summary |
+| ----- | ------ | ------- |
+| **0** — Repo & tooling | **Done** | `api/` + `web/`, version pins, Docker Compose as default dev path, `go test` / `npm test` / `npm run build` documented |
+| **1** — Domain + HTTP | **Done** | `internal/domain` + `internal/app` + `internal/httpserver`; `POST /v1/calculate`; CORS, body limit, request ID, rate limit, recovery; stable JSON errors |
+| **2** — OpenAPI | Pending | `api/docs/openapi.yaml` |
+| **3** — Frontend UI | Pending | Bulma calculator UI calling API |
+| **4** — Docker polish | Partial | Compose exists; align README if ports/env change |
+| **5** — Tests & coverage | Partial | Go domain + HTTP tests; add coverage docs / web tests as needed |
+
 ---
 
 ## 1. Architecture (Hexagonal Boundaries)
 
-| Layer | Responsibility | Must not |
-|-------|----------------|----------|
-| **Domain** (`api/internal/domain` or similar) | Pure calculator operations, typed operands, domain errors (e.g. division by zero). | Import HTTP, JSON, logging, or clocks (unless testing time-dependent behavior). |
-| **Application / use case** (`api/internal/app`) | Orchestrate domain calls; map domain errors → stable API error codes; optional idempotency *interface* (no persistence in MVP unless you add it). | Encode JSON shapes or HTTP status selection duplicated in many places—centralize mapping once. |
-| **Driving adapters** (`api/internal/http`) | Chi/Echo/std `net/http`: routes, middleware (CORS, body limit, request ID, rate limit), OpenAPI-generated or hand-written handlers that call app layer. | Embed business rules; delegate to app/domain. |
-| **Ports** (interfaces) | `Calculator`, `Logger`, `Metrics`, `IdempotencyStore` (stub for future). | Leak concrete implementations into domain. |
+
+| Layer                                           | Responsibility                                                                                                                                          | Must not                                                                                       |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| **Domain** (`api/internal/domain` or similar)   | Pure calculator operations, typed operands, domain errors (e.g. division by zero).                                                                      | Import HTTP, JSON, logging, or clocks (unless testing time-dependent behavior).                |
+| **Application / use case** (`api/internal/app`) | Orchestrate domain calls; map domain errors → stable API error codes; optional idempotency *interface* (no persistence in MVP unless you add it).       | Encode JSON shapes or HTTP status selection duplicated in many places—centralize mapping once. |
+| **Driving adapters** (`api/internal/httpserver`) | `net/http`: routes, middleware (CORS, body limit, request ID, rate limit, recovery), handlers that call app layer. | Embed business rules; delegate to app/domain.                                                  |
+| **Ports** (interfaces)                          | `Calculator`, `Logger`, `Metrics`, `IdempotencyStore` (stub for future).                                                                                | Leak concrete implementations into domain.                                                     |
+
 
 **Frontend:** `web/` treats the API as the source of truth. UI validates for UX (empty fields, obvious bad numbers) and displays server errors using the stable JSON envelope. No duplicated business rules for correctness—only for immediate feedback.
 
@@ -40,6 +53,8 @@ flowchart LR
   Compose --> Web
   Compose --> API
 ```
+
+
 
 ### 2.2 Hexagonal view (API)
 
@@ -76,6 +91,8 @@ flowchart TB
   UC -.-> IDEM
 ```
 
+
+
 ### 2.3 Request sequence (happy path + error path)
 
 ```mermaid
@@ -110,6 +127,8 @@ sequenceDiagram
   end
 ```
 
+
+
 ---
 
 ## 3. API Outline (OpenAPI-Aligned)
@@ -136,15 +155,17 @@ sequenceDiagram
 
 ### 3.1 Operations mapping
 
-| Operation   | Suggested operands | Notes |
-|------------|--------------------|--------|
-| `add`      | `a`, `b`           | Core |
-| `subtract` | `a`, `b`           | Core |
-| `multiply` | `a`, `b`           | Core |
-| `divide`   | `a`, `b`           | `b === 0` → domain error |
-| `power`    | `base`, `exponent` | Stretch |
-| `sqrt`     | `a`                | Stretch; `a < 0` → domain error |
+
+| Operation  | Suggested operands | Notes                                                         |
+| ---------- | ------------------ | ------------------------------------------------------------- |
+| `add`      | `a`, `b`           | Core                                                          |
+| `subtract` | `a`, `b`           | Core                                                          |
+| `multiply` | `a`, `b`           | Core                                                          |
+| `divide`   | `a`, `b`           | `b === 0` → domain error                                      |
+| `power`    | `base`, `exponent` | Stretch                                                       |
+| `sqrt`     | `a`                | Stretch; `a < 0` → domain error                               |
 | `percent`  | `value`, `of`      | Stretch: define semantics in README (e.g. `value / of * 100`) |
+
 
 Use **strings or a discriminated union** in JSON so one endpoint stays simple:
 
@@ -204,10 +225,12 @@ components:
 
 ### 3.2 Health & readiness
 
-| Endpoint | Purpose |
-|----------|---------|
-| `GET /healthz` | Process up (always 200 if serving). |
-| `GET /readyz` | Ready to serve traffic (can mirror `healthz` until you add DB). |
+
+| Endpoint       | Purpose                                                         |
+| -------------- | --------------------------------------------------------------- |
+| `GET /healthz` | Process up (always 200 if serving).                             |
+| `GET /readyz`  | Ready to serve traffic (can mirror `healthz` until you add DB). |
+
 
 Expose minimally in OpenAPI or a short “Operational endpoints” section in README if you exclude them from public API spec.
 
@@ -215,32 +238,36 @@ Expose minimally in OpenAPI or a short “Operational endpoints” section in RE
 
 ## 4. Cross-Cutting Decisions
 
-| Concern | MVP plan | Stretch |
-|---------|-----------|---------|
-| **Rate limiting** | In-memory token bucket / sliding window per IP (or global) in middleware; 429 + `Retry-After` if easy | Redis-backed limiter |
-| **Structured logs** | JSON logs via `slog` (Go 1.21+); fields: `time`, `level`, `msg`, `request_id`, `path`, `latency_ms` | Log shipping config only in docs |
-| **Metrics hooks** | Interface + no-op; optional Prometheus `/metrics` behind flag or second port | Full RED metrics |
-| **CORS** | Allowlist origins via env (`CORS_ORIGINS`); default localhost for dev | Reflect production origins |
-| **Payload limit** | `http.MaxBytesReader` or framework equivalent | Same |
-| **Secrets** | No keys in repo; `.env.example` only with placeholders | — |
-| **Idempotency** | Document: `Idempotency-Key` header accepted, **stored only when** you add state (history, billing). For pure calculate, return same result for same inputs; optional dedupe cache keyed by `(key, hash(body))` if you add POST side effects later | Persistent idempotency store |
+
+| Concern             | MVP plan                                                                                                                                                                                                                                          | Stretch                          |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
+| **Rate limiting**   | In-memory token bucket / sliding window per IP (or global) in middleware; 429 + `Retry-After` if easy                                                                                                                                             | Redis-backed limiter             |
+| **Structured logs** | JSON logs via `slog` (Go 1.21+); fields: `time`, `level`, `msg`, `request_id`, `path`, `latency_ms`                                                                                                                                               | Log shipping config only in docs |
+| **Metrics hooks**   | Interface + no-op; optional Prometheus `/metrics` behind flag or second port                                                                                                                                                                      | Full RED metrics                 |
+| **CORS**            | Allowlist origins via env (`CORS_ORIGINS`); default localhost for dev                                                                                                                                                                             | Reflect production origins       |
+| **Payload limit**   | `http.MaxBytesReader` or framework equivalent                                                                                                                                                                                                     | Same                             |
+| **Secrets**         | No keys in repo; `.env.example` only with placeholders                                                                                                                                                                                            | —                                |
+| **Idempotency**     | Document: `Idempotency-Key` header accepted, **stored only when** you add state (history, billing). For pure calculate, return same result for same inputs; optional dedupe cache keyed by `(key, hash(body))` if you add POST side effects later | Persistent idempotency store     |
+
 
 ---
 
 ## 5. Edge Cases & Graceful Errors (Explicit)
 
-| Scenario | Expected behavior |
-|----------|-------------------|
-| Division by zero | 422, `code: DIVISION_BY_ZERO`, clear message |
-| Sqrt of negative | 422, `code: INVALID_OPERAND` or `DOMAIN_ERROR` |
-| NaN / Inf in JSON | Reject at parse/validate; 400 |
-| Out-of-range floats | Define policy: reject or return `422 NUMERIC_RANGE`; document |
-| Missing/unknown `op` | 400, `code: VALIDATION_ERROR` |
-| Wrong operand count | 400 |
-| Oversized body | 413 or 400 with `code: PAYLOAD_TOO_LARGE` |
-| Rate limit | 429, stable envelope + optional `Retry-After` |
-| Panic in handler | Recover middleware → 500 generic message, **log with stack server-side only** |
-| Client sends `X-Request-ID` | Echo; validate format loosely (optional) |
+
+| Scenario                    | Expected behavior                                                             |
+| --------------------------- | ----------------------------------------------------------------------------- |
+| Division by zero            | 422, `code: DIVISION_BY_ZERO`, clear message                                  |
+| Sqrt of negative            | 422, `code: INVALID_OPERAND` or `DOMAIN_ERROR`                                |
+| NaN / Inf in JSON           | Reject at parse/validate; 400                                                 |
+| Out-of-range floats         | Define policy: reject or return `422 NUMERIC_RANGE`; document                 |
+| Missing/unknown `op`        | 400, `code: VALIDATION_ERROR`                                                 |
+| Wrong operand count         | 400                                                                           |
+| Oversized body              | 413 or 400 with `code: PAYLOAD_TOO_LARGE`                                     |
+| Rate limit                  | 429, stable envelope + optional `Retry-After`                                 |
+| Panic in handler            | Recover middleware → 500 generic message, **log with stack server-side only** |
+| Client sends `X-Request-ID` | Echo; validate format loosely (optional)                                      |
+
 
 **Frontend:** Map known `code` values to short UI strings; fallback: show `message` or a generic “Something went wrong” for 5xx.
 
@@ -288,14 +315,14 @@ Expose minimally in OpenAPI or a short “Operational endpoints” section in RE
 
 **Must ship in the time box (prioritize in order):**
 
-1. Four operations, server-side only as source of truth  
-2. REST + JSON + validation + division-by-zero + no stack leak  
-3. Hexagonal split (domain vs HTTP)  
-4. Request ID + structured logs + recovery  
-5. OpenAPI file + README examples  
-6. React UI + Bulma + responsive basics  
-7. Docker compose dev story  
-8. Unit tests domain + one integration path; frontend smoke tests  
+1. Four operations, server-side only as source of truth
+2. REST + JSON + validation + division-by-zero + no stack leak
+3. Hexagonal split (domain vs HTTP)
+4. Request ID + structured logs + recovery
+5. OpenAPI file + README examples
+6. React UI + Bulma + responsive basics
+7. Docker compose dev story
+8. Unit tests domain + one integration path; frontend smoke tests
 
 **Cut first if time runs short:**
 
@@ -303,7 +330,7 @@ Expose minimally in OpenAPI or a short “Operational endpoints” section in RE
 - Prometheus metrics (keep interface + no-op)  
 - Fancy rate limiting (keep simple in-memory or document-only)  
 - Idempotency beyond header + README story  
-- High coverage percentages—prefer **right** tests over **many**  
+- High coverage percentages—prefer **right** tests over **many**
 
 **Stretch when time allows:**
 
@@ -325,13 +352,15 @@ Expose minimally in OpenAPI or a short “Operational endpoints” section in RE
 
 ## 9. Test Strategy
 
-| Layer | What to test | Tooling |
-|-------|----------------|---------|
-| Domain | All ops, divide by zero, invalid unary cases | Go table tests, pure functions |
-| HTTP | Status codes, envelope shape, request ID echo, body too large | `httptest`, middleware tests |
-| App/mapper | Domain error → `code` mapping | Unit tests |
-| Frontend | Render, submit, error display from mocked API | Vitest + RTL |
-| Contract (stretch) | Optional: schemathesis or openapi diff | Later |
+
+| Layer              | What to test                                                  | Tooling                        |
+| ------------------ | ------------------------------------------------------------- | ------------------------------ |
+| Domain             | All ops, divide by zero, invalid unary cases                  | Go table tests, pure functions |
+| HTTP               | Status codes, envelope shape, request ID echo, body too large | `httptest`, middleware tests   |
+| App/mapper         | Domain error → `code` mapping                                 | Unit tests                     |
+| Frontend           | Render, submit, error display from mocked API                 | Vitest + RTL                   |
+| Contract (stretch) | Optional: schemathesis or openapi diff                        | Later                          |
+
 
 **Coverage:** Document commands; aim for **meaningful** coverage on domain + one happy/one error HTTP path rather than a arbitrary %.
 
@@ -346,18 +375,18 @@ Expose minimally in OpenAPI or a short “Operational endpoints” section in RE
 
 ## 11. README Deliverables (Checklist)
 
-- [ ] Setup: Go version (goenv), Node (nvm), Docker  
-- [ ] How to run: local and `docker compose`  
-- [ ] API examples: `curl` with success and error  
-- [ ] Design decisions: hexagonal layout, error envelope, why calculate is POST, idempotency story for future state  
-- [ ] Test & coverage commands  
+- Setup: Go version (goenv), Node (nvm), Docker  
+- How to run: local and `docker compose`  
+- API examples: `curl` with success and error  
+- Design decisions: hexagonal layout, error envelope, why calculate is POST, idempotency story for future state  
+- Test & coverage commands
 
 ---
 
 ## 12. Open Questions (Resolve During Implementation)
 
 - **Float policy:** IEEE754 quirks; document whether you accept scientific notation in JSON (standard JSON numbers).  
-- **Percent:** Exact formula—lock in README before implementing.  
+- **Percent:** Exact formula—lock in README before implementing.
 
 ---
 

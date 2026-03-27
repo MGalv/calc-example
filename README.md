@@ -36,6 +36,38 @@ WEB_PORT=5174 docker compose up --build
 
 Stop: `Ctrl+C` or `docker compose down`.
 
+## API (Phase 1)
+
+Calculator logic runs on the server. **`POST /v1/calculate`** accepts JSON `{ "op", "a", "b" }` with `op` in `add` | `subtract` | `multiply` | `divide`.
+
+**Success (200):**
+
+```bash
+curl -sS -X POST "http://localhost:8080/v1/calculate" \
+  -H "Content-Type: application/json" \
+  -H "X-Request-ID: demo-1" \
+  -d '{"op":"add","a":2,"b":3}'
+# {"data":{"result":5}}
+```
+
+**Division by zero (422, stable error shape):**
+
+```bash
+curl -sS -w "\nHTTP %{http_code}\n" -X POST "http://localhost:8080/v1/calculate" \
+  -H "Content-Type: application/json" \
+  -d '{"op":"divide","a":1,"b":0}'
+```
+
+**Invalid JSON (400):**
+
+```bash
+curl -sS -w "\nHTTP %{http_code}\n" -X POST "http://localhost:8080/v1/calculate" \
+  -H "Content-Type: application/json" \
+  -d 'not-json'
+```
+
+Structured logs use **JSON** (`slog`) and include **`request_id`** when handling requests. Configure allowed browser origins with **`CORS_ORIGINS`** (see [`.env.example`](.env.example)).
+
 ## Local tooling (optional)
 
 Useful for fast iteration without Docker, or CI-style checks:
@@ -66,7 +98,10 @@ docker run --rm -p 8080:8080 calc-api:local
 
 ```
 api/                 # Go module: calc-excercise/api
-  cmd/server/      # HTTP entrypoint (health/readiness for now)
+  cmd/server/      # HTTP entrypoint
+  internal/domain/ # Pure calculator + errors
+  internal/app/    # Use case + error mapping
+  internal/httpserver/ # Routes, middleware (CORS, rate limit, recovery, …)
   Dockerfile       # Production-oriented image
   Dockerfile.dev   # Dev image used by compose
 web/               # Vite + React + TypeScript + Bulma
