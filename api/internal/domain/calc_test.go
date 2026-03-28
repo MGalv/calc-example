@@ -26,6 +26,8 @@ func TestCalculate(t *testing.T) {
 		{"percent", OpPercent, 25, 0, 0.25, nil},
 		{"nan", OpAdd, math.NaN(), 1, 0, ErrNonFiniteOperand},
 		{"inf", OpAdd, 1, math.Inf(1), 0, ErrNonFiniteOperand},
+		{"pow undefined", OpPower, 0, -1, 0, ErrNonFiniteResult},
+		{"mul overflow", OpMultiply, 1e200, 1e200, 0, ErrNonFiniteResult},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

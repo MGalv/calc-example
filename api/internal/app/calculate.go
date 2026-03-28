@@ -49,6 +49,12 @@ func (CalculateService) Run(opStr string, a, b float64) (float64, *Problem) {
 			Message: "square root of negative number is not allowed",
 			Status:  422,
 		}
+	case errors.Is(err, domain.ErrNonFiniteResult):
+		return 0, &Problem{
+			Code:    "INVALID_RESULT",
+			Message: "operation produced a non-finite result",
+			Status:  422,
+		}
 	default:
 		return 0, &Problem{
 			Code:    "VALIDATION_ERROR",

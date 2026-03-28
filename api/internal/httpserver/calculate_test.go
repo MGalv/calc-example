@@ -103,6 +103,31 @@ func TestCalculate_DivisionByZero(t *testing.T) {
 	}
 }
 
+func TestCalculate_NonFiniteResult(t *testing.T) {
+	t.Parallel()
+	srv := httptest.NewServer(&CalculateHandler{Svc: app.CalculateService{}})
+	t.Cleanup(srv.Close)
+
+	body := `{"op":"power","a":0,"b":-1}`
+	req, _ := http.NewRequest(http.MethodPost, srv.URL, strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusUnprocessableEntity {
+		t.Fatalf("status %d want 422", res.StatusCode)
+	}
+	var out errorEnvelope
+	if err := json.NewDecoder(res.Body).Decode(&out); err != nil {
+		t.Fatal(err)
+	}
+	if out.Error.Code != "INVALID_RESULT" {
+		t.Fatalf("code %q want INVALID_RESULT", out.Error.Code)
+	}
+}
+
 func TestCalculate_InvalidJSON(t *testing.T) {
 	t.Parallel()
 	srv := httptest.NewServer(&CalculateHandler{Svc: app.CalculateService{}})

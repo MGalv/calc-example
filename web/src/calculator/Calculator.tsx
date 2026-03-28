@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ApiCalculateError, calculate } from "../api/calculate";
 import "./calculator.css";
 
@@ -89,6 +89,13 @@ function flushRecoveryInReact(
   set.setError(null);
 }
 
+function scrollLineToEnd(el: HTMLElement | null) {
+  if (!el) {
+    return;
+  }
+  el.scrollLeft = el.scrollWidth - el.clientWidth;
+}
+
 export function Calculator() {
   const [display, setDisplay] = useState("0");
   const [preview, setPreview] = useState("");
@@ -98,6 +105,26 @@ export function Calculator() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [litKey, setLitKey] = useState<string | null>(null);
+
+  const previewScrollRef = useRef<HTMLDivElement>(null);
+  const mainScrollRef = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    scrollLineToEnd(previewScrollRef.current);
+  }, [preview]);
+
+  useLayoutEffect(() => {
+    scrollLineToEnd(mainScrollRef.current);
+  }, [display]);
+
+  useEffect(() => {
+    const onResize = () => {
+      scrollLineToEnd(previewScrollRef.current);
+      scrollLineToEnd(mainScrollRef.current);
+    };
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
 
   const clearShowsC = useMemo(() => {
     if (error) {
@@ -175,6 +202,10 @@ export function Calculator() {
     });
     flash("eq");
     if (ctx.acc === null || ctx.pend === null) {
+      // Result line showing (e.g. after =) but no op in progress: Enter only clears preview.
+      if (!ctx.hadError && preview !== "") {
+        setPreview("");
+      }
       return;
     }
     const right = parseDisplay(ctx.disp);
@@ -195,7 +226,7 @@ export function Calculator() {
     } finally {
       setLoading(false);
     }
-  }, [accumulator, display, error, evalBinary, loading, overwrite, pendingOp, flash]);
+  }, [accumulator, display, error, evalBinary, loading, overwrite, pendingOp, preview, flash]);
 
   const onBinary = useCallback(
     async (op: BinaryOp, keyId: string) => {
@@ -258,12 +289,17 @@ export function Calculator() {
         setOverwrite,
         setError,
       });
+      const startNewOperation =
+        !ctx.hadError && ctx.acc === null && ctx.pend === null && preview !== "" && ctx.ow;
+      if (startNewOperation) {
+        setPreview("");
+      }
       flash(keyId);
       const { next, overwrite: ow } = appendDigit(ctx.disp, d, ctx.ow);
       setDisplay(next);
       setOverwrite(ow);
     },
-    [accumulator, display, error, loading, overwrite, pendingOp, flash],
+    [accumulator, display, error, loading, overwrite, pendingOp, preview, flash],
   );
 
   const onDecimal = useCallback(
@@ -402,169 +438,181 @@ export function Calculator() {
     return () => window.removeEventListener("keydown", onKey);
   }, [onDigit, onDecimal, onBinary, onEquals, onClearOrAll, onDel, runUnary]);
 
-  const keyClass = (id: string, variant: "num" | "fn" | "op") =>
+  const keyClass = (id: string, variant: "num" | "fn" | "op" | "ac" | "cyan") =>
     `calculator-key calculator-key--${variant}${litKey === id ? " calculator-key--lit" : ""}`;
 
   const dis = loading;
 
   return (
     <div className="calculator-root">
-      <div className="calculator-display">
-        <div className="calculator-preview" data-testid="display-preview" aria-live="polite">
-          {preview}
-        </div>
-        <div className="calculator-main" data-testid="display-main">
-          {display}
-        </div>
-      </div>
-
-      {error ? (
-        <div className="calculator-error" role="alert">
-          {error}
-        </div>
-      ) : null}
-
-      <div className="calculator-grid" role="group" aria-label="Calculator keypad">
-        <button
-          type="button"
-          className={keyClass("clear", "fn")}
-          disabled={dis}
-          aria-label={clearShowsC ? "Clear entry" : "All clear"}
-          onClick={() => onClearOrAll("clear")}
-        >
-          {clearShowsC ? "C" : "AC"}
-        </button>
-        <button
-          type="button"
-          className={keyClass("op-pow", "op")}
-          disabled={dis}
-          onClick={() => void onBinary("power", "op-pow")}
-          aria-label="Power"
-        >
-          ^
-        </button>
-        <button
-          type="button"
-          className={keyClass("sqrt", "fn")}
-          disabled={dis}
-          onClick={() => void runUnary("sqrt", "sqrt")}
-        >
-          √
-        </button>
-        <button
-          type="button"
-          className={keyClass("pct", "fn")}
-          disabled={dis}
-          onClick={() => void runUnary("percent", "pct")}
-        >
-          %
-        </button>
-        <button
-          type="button"
-          className={keyClass("del", "fn")}
-          disabled={dis}
-          onClick={() => onDel("del")}
-          aria-label="Delete"
-        >
-          ⌫
-        </button>
-
-        {["7", "8", "9"].map((d) => (
-          <button
-            key={d}
-            type="button"
-            className={keyClass(`d-${d}`, "num")}
-            disabled={dis}
-            onClick={() => onDigit(d, `d-${d}`)}
+      <div className="calculator-column">
+        <div className="calculator-display">
+          <div
+            ref={previewScrollRef}
+            className="calculator-scroll calculator-scroll--preview"
+            data-testid="display-preview-scroll"
           >
-            {d}
-          </button>
-        ))}
-        <span className="calculator-grid__pad" aria-hidden="true" />
-        <button
-          type="button"
-          className={keyClass("op-add", "op")}
-          disabled={dis}
-          onClick={() => void onBinary("add", "op-add")}
-        >
-          +
-        </button>
+            <div className="calculator-scroll__inner calculator-scroll__inner--preview" data-testid="display-preview" aria-live="polite">
+              {preview}
+            </div>
+          </div>
+          <div ref={mainScrollRef} className="calculator-scroll calculator-scroll--main" data-testid="display-main-scroll">
+            <div className="calculator-scroll__inner calculator-scroll__inner--main" data-testid="display-main">
+              {display}
+            </div>
+          </div>
+        </div>
 
-        {["4", "5", "6"].map((d) => (
+        {error ? (
+          <div className="calculator-error" role="alert">
+            {error}
+          </div>
+        ) : null}
+
+        <div className="calculator-grid" role="group" aria-label="Calculator keypad">
+          <span className="calculator-grid__pad" aria-hidden="true" />
+          <span className="calculator-grid__pad" aria-hidden="true" />
+          <span className="calculator-grid__pad" aria-hidden="true" />
           <button
-            key={d}
             type="button"
-            className={keyClass(`d-${d}`, "num")}
+            className={`${keyClass("clear", "ac")} calculator-grid__ac`}
             disabled={dis}
-            onClick={() => onDigit(d, `d-${d}`)}
+            aria-label={clearShowsC ? "Clear entry" : "All clear"}
+            onClick={() => onClearOrAll("clear")}
           >
-            {d}
+            {clearShowsC ? "C" : "AC"}
           </button>
-        ))}
-        <span className="calculator-grid__pad" aria-hidden="true" />
-        <button
-          type="button"
-          className={keyClass("op-sub", "op")}
-          disabled={dis}
-          onClick={() => void onBinary("subtract", "op-sub")}
-        >
-          −
-        </button>
+          <span className="calculator-grid__pad" aria-hidden="true" />
+          <span className="calculator-grid__col5-block" aria-hidden="true" />
 
-        {["1", "2", "3"].map((d) => (
           <button
-            key={d}
             type="button"
-            className={keyClass(`d-${d}`, "num")}
+            className={keyClass("op-pow", "cyan")}
             disabled={dis}
-            onClick={() => onDigit(d, `d-${d}`)}
+            onClick={() => void onBinary("power", "op-pow")}
+            aria-label="Power"
           >
-            {d}
+            ^
           </button>
-        ))}
-        <span className="calculator-grid__pad" aria-hidden="true" />
-        <button
-          type="button"
-          className={keyClass("op-mul", "op")}
-          disabled={dis}
-          onClick={() => void onBinary("multiply", "op-mul")}
-        >
-          ×
-        </button>
+          <button
+            type="button"
+            className={keyClass("sqrt", "fn")}
+            disabled={dis}
+            onClick={() => void runUnary("sqrt", "sqrt")}
+          >
+            √
+          </button>
+          <button
+            type="button"
+            className={keyClass("pct", "fn")}
+            disabled={dis}
+            onClick={() => void runUnary("percent", "pct")}
+          >
+            %
+          </button>
+          <button
+            type="button"
+            className={keyClass("del", "fn")}
+            disabled={dis}
+            onClick={() => onDel("del")}
+            aria-label="Delete"
+          >
+            ⌫
+          </button>
 
-        <button
-          type="button"
-          className={keyClass("dot", "num")}
-          disabled={dis}
-          onClick={() => onDecimal("dot")}
-        >
-          .
-        </button>
-        <button
-          type="button"
-          className={keyClass("d-0", "num")}
-          disabled={dis}
-          onClick={() => onDigit("0", "d-0")}
-        >
-          0
-        </button>
-        <button
-          type="button"
-          className={keyClass("eq", "op")}
-          disabled={dis}
-          onClick={() => void onEquals()}
-        >
-          =
-        </button>
-        <span className="calculator-grid__pad" aria-hidden="true" />
-        <button
-          type="button"
-          className={keyClass("op-div", "op")}
-          disabled={dis}
-          onClick={() => void onBinary("divide", "op-div")}
-        >
-          ÷
-        </button>
+          {["7", "8", "9"].map((d) => (
+            <button
+              key={d}
+              type="button"
+              className={keyClass(`d-${d}`, "num")}
+              disabled={dis}
+              onClick={() => onDigit(d, `d-${d}`)}
+            >
+              {d}
+            </button>
+          ))}
+          <button
+            type="button"
+            className={keyClass("op-add", "op")}
+            disabled={dis}
+            onClick={() => void onBinary("add", "op-add")}
+          >
+            +
+          </button>
+
+          {["4", "5", "6"].map((d) => (
+            <button
+              key={d}
+              type="button"
+              className={keyClass(`d-${d}`, "num")}
+              disabled={dis}
+              onClick={() => onDigit(d, `d-${d}`)}
+            >
+              {d}
+            </button>
+          ))}
+          <button
+            type="button"
+            className={keyClass("op-sub", "op")}
+            disabled={dis}
+            onClick={() => void onBinary("subtract", "op-sub")}
+          >
+            −
+          </button>
+
+          {["1", "2", "3"].map((d) => (
+            <button
+              key={d}
+              type="button"
+              className={keyClass(`d-${d}`, "num")}
+              disabled={dis}
+              onClick={() => onDigit(d, `d-${d}`)}
+            >
+              {d}
+            </button>
+          ))}
+          <button
+            type="button"
+            className={keyClass("op-mul", "op")}
+            disabled={dis}
+            onClick={() => void onBinary("multiply", "op-mul")}
+          >
+            ×
+          </button>
+
+          <button
+            type="button"
+            className={keyClass("dot", "cyan")}
+            disabled={dis}
+            onClick={() => onDecimal("dot")}
+          >
+            .
+          </button>
+          <button
+            type="button"
+            className={keyClass("d-0", "num")}
+            disabled={dis}
+            onClick={() => onDigit("0", "d-0")}
+          >
+            0
+          </button>
+          <button
+            type="button"
+            className={keyClass("eq", "cyan")}
+            disabled={dis}
+            onClick={() => void onEquals()}
+          >
+            =
+          </button>
+          <button
+            type="button"
+            className={keyClass("op-div", "op")}
+            disabled={dis}
+            onClick={() => void onBinary("divide", "op-div")}
+          >
+            ÷
+          </button>
+        </div>
       </div>
 
       <p className="calculator-hint">

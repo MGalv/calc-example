@@ -185,7 +185,7 @@ paths:
                       message: request body too large
                       request_id: 550e8400e29b41d4a716446655440000
         "422":
-          description: Domain error (e.g. division by zero)
+          description: Domain error (e.g. division by zero, invalid operands, non-finite result)
           headers:
             X-Request-ID:
               $ref: "#/components/headers/XRequestID"
@@ -205,6 +205,12 @@ paths:
                     error:
                       code: INVALID_OPERAND
                       message: square root of negative number is not allowed
+                      request_id: 550e8400e29b41d4a716446655440000
+                nonFiniteResult:
+                  value:
+                    error:
+                      code: INVALID_RESULT
+                      message: operation produced a non-finite result
                       request_id: 550e8400e29b41d4a716446655440000
         "429":
           description: Too many requests (per-IP rate limit)
@@ -311,6 +317,7 @@ components:
                 - VALIDATION_ERROR
                 - DIVISION_BY_ZERO
                 - INVALID_OPERAND
+                - INVALID_RESULT
                 - PAYLOAD_TOO_LARGE
                 - RATE_LIMITED
                 - INTERNAL_ERROR

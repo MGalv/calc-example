@@ -28,35 +28,41 @@ var (
 )
 
 // Calculate performs a binary float operation. Operands must be finite (not NaN/Inf).
+// The returned value is always finite; NaN/Inf results (overflow or undefined reals) yield ErrNonFiniteResult.
 func Calculate(op Op, a, b float64) (float64, error) {
 	if !isFinite(a) || !isFinite(b) {
 		return 0, ErrNonFiniteOperand
 	}
+	var res float64
 	switch op {
 	case OpAdd:
-		return a + b, nil
+		res = a + b
 	case OpSubtract:
-		return a - b, nil
+		res = a - b
 	case OpMultiply:
-		return a * b, nil
+		res = a * b
 	case OpDivide:
 		if b == 0 {
 			return 0, ErrDivisionByZero
 		}
-		return a / b, nil
+		res = a / b
 	case OpPower:
-		return math.Pow(a, b), nil
+		res = math.Pow(a, b)
 	case OpSqrt:
 		if a < 0 {
 			return 0, ErrNegativeSqrt
 		}
-		return math.Sqrt(a), nil
+		res = math.Sqrt(a)
 	case OpPercent:
 		// Unary: value as percent of unity (e.g. 25 -> 0.25). b is ignored.
-		return a / 100, nil
+		res = a / 100
 	default:
 		return 0, ErrUnknownOp
 	}
+	if !isFinite(res) {
+		return 0, ErrNonFiniteResult
+	}
+	return res, nil
 }
 
 // ParseOp normalizes and validates the operation string.
