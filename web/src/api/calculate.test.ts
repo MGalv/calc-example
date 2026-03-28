@@ -73,4 +73,33 @@ describe("calculate", () => {
     expect((caught as ApiCalculateError).code).toBe("DIVISION_BY_ZERO");
     expect((caught as ApiCalculateError).status).toBe(422);
   });
+
+  it("throws INVALID_RESPONSE when body is not JSON", async () => {
+    vi.stubEnv("VITE_API_BASE", "");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response("not json", { status: 500, headers: { "Content-Type": "text/plain" } }),
+      ),
+    );
+    await expect(calculate({ op: "add", a: 1, b: 1 })).rejects.toMatchObject({
+      code: "INVALID_RESPONSE",
+    });
+  });
+
+  it("throws INVALID_RESPONSE when result is missing", async () => {
+    vi.stubEnv("VITE_API_BASE", "");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ data: {} }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      ),
+    );
+    await expect(calculate({ op: "add", a: 1, b: 1 })).rejects.toMatchObject({
+      code: "INVALID_RESPONSE",
+    });
+  });
 });

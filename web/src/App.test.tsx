@@ -73,4 +73,33 @@ describe("App", () => {
       expect(screen.getByRole("alert")).toHaveTextContent(/division by zero/i);
     });
   });
+
+  it("unary percent uses API and shows preview arrow", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(async (_url: string, init?: RequestInit) => {
+        const body = init?.body ? (JSON.parse(String(init.body)) as { op: string; a: number }) : { op: "", a: 0 };
+        if (body.op === "percent") {
+          return new Response(JSON.stringify({ data: { result: body.a / 100 } }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        return new Response(JSON.stringify({ data: { result: 0 } }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }),
+    );
+
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "2" }));
+    fireEvent.click(screen.getByRole("button", { name: "5" }));
+    fireEvent.click(screen.getByRole("button", { name: "%" }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("display-main")).toHaveTextContent("0.25");
+    });
+    expect(screen.getByTestId("display-preview")).toHaveTextContent(/25%\s*→\s*0\.25/);
+  });
 });

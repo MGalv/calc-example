@@ -81,7 +81,7 @@ paths:
         Executes `op` on operands `a` and `b`. Operands must be finite JSON numbers (not NaN/Inf).
 
         * **Binary** (`add`, `subtract`, `multiply`, `divide`, `power`): both `a` and `b` are used (`power` is _a_ raised to _b_).
-        * **Unary** (`sqrt`, `percent`): only `a` is used; `b` must still be present and finite (typically `0`).
+        * **Unary** (`sqrt`, `percent`): only `a` is used; `b` must still be present and finite (typically `0`). **`percent`** returns **`a / 100`** (e.g. `25` → `0.25`). Keypad “chain” semantics for `%` after `+ − × ÷ ^` are implemented in the web UI (see repo `docs/PERCENT_TEST_MATRIX.md`).
 
         Other HTTP methods on this path return **405** with the standard error envelope.
       parameters:

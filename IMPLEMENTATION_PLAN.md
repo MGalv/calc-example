@@ -13,7 +13,7 @@
 | **2** — OpenAPI | **Done** | `api/docs/openapi.yaml` + `redocly.yaml`; README API section aligned with spec |
 | **3** — Frontend UI | **Done** | Keypad UI + `fetch` + stable error envelope, Vitest + RTL + API client tests |
 | **4** — Docker polish | **Done** | Compose `api` + `web` + optional Swagger UI; healthchecks (`curl` in dev API image); `.env.example` + README aligned; `docker compose config` sanity check |
-| **5** — Tests & coverage | **Done** | Domain + HTTP + app error-mapping tests; Vitest (App, API client, `calculatorModel`); `go test -cover` + `npm run test:coverage` documented |
+| **5** — Tests & coverage | **Done** | Domain + app + HTTP (handler, JSON, middleware, router, CORS OPTIONS, rate limit, recover); `percentSemantics` + RTL; API client edge cases; `./scripts/coverage.sh`; GitHub Actions CI |
 
 ---
 
@@ -305,9 +305,9 @@ Expose minimally in OpenAPI or a short “Operational endpoints” section in RE
 
 ### Phase 5 — Tests & coverage
 
-- **Do:** Go: table tests for domain + handler/integration tests (httptest); app-layer mapping tests; frontend: Vitest + RTL + pure helper tests; document `go test -cover ./...` and `npm run test:coverage`.
+- **Do:** Go: table tests for domain + handler/integration tests (httptest); app-layer mapping tests; middleware (client IP / XFF, rate limit 429, recover, CORS OPTIONS); JSON envelope; `parseOrigins`; frontend: Vitest + RTL + `calculatorModel` + `percentSemantics` + API client; document coverage + optional CI.
 - **Acceptance:** Coverage commands documented; critical paths tested.
-- **Status (done):** `internal/app/calculate_test.go`; `calculatorModel.test.ts`; README coverage section; rate limiter bounded + idle eviction in middleware.
+- **Status (done):** `middleware_test.go`, `json_test.go`, `router_test.go`, extended `calculate_test.go`; `percentSemantics.ts` + tests; `scripts/coverage.sh`; `.github/workflows/ci.yml`; README coverage + CI pointers.
 
 ### Phase 6 — Optional stretch (time permitting)
 
@@ -360,9 +360,9 @@ Expose minimally in OpenAPI or a short “Operational endpoints” section in RE
 | Layer              | What to test                                                  | Tooling                        |
 | ------------------ | ------------------------------------------------------------- | ------------------------------ |
 | Domain             | All ops, divide by zero, invalid unary cases                  | Go table tests, pure functions |
-| HTTP               | Status codes, envelope shape, request ID echo, body too large | `httptest`, middleware tests   |
-| App/mapper         | Domain error → `code` mapping                                 | Unit tests                     |
-| Frontend           | Render, submit, error display from mocked API                 | Vitest + RTL                   |
+| HTTP               | Status codes, envelope shape, request ID echo, body too large, CORS, rate limit, panic | `httptest`, `middleware_test.go` |
+| App/mapper         | Domain error → `code` mapping                                 | `app/calculate_test.go`        |
+| Frontend           | Render, submit, error display, `%` unary flow, pure percent helpers | Vitest + RTL, `percentSemantics.test.ts` |
 | Contract (stretch) | Optional: schemathesis or openapi diff                        | Later                          |
 
 
@@ -390,7 +390,94 @@ Expose minimally in OpenAPI or a short “Operational endpoints” section in RE
 ## 12. Open Questions (Resolve During Implementation)
 
 - **Float policy:** IEEE754 quirks; document whether you accept scientific notation in JSON (standard JSON numbers).  
-- **Percent:** Exact formula—lock in README before implementing.
+- **Percent:** API is **`a/100`**; keypad relative-% rules are in **`docs/PERCENT_TEST_MATRIX.md`**.
+
+---
+
+## 13. Gap analysis vs original brief
+
+This section maps the **exercise brief** and the **initial planning request** (monorepo, server-side math, quality bar) to what shipped, and lists **intentional omissions** or **follow-ups**.
+
+### 13.1 Assignment-style deliverables (typical rubric)
+
+| Expectation | Status | Notes |
+|-------------|--------|--------|
+| React frontend + Go backend | **Done** | `web/` + `api/`. |
+| Core ops: `+ − × ÷` | **Done** | Domain + API + UI. |
+| Optional: power, sqrt, percent | **Done** | All wired; `%` has [test matrix](docs/PERCENT_TEST_MATRIX.md). |
+| REST + JSON, server validation | **Done** | `POST /v1/calculate`; no stack traces in error JSON. |
+| Intuitive UI, errors, responsive | **Done** | Keypad + alerts; CSS layout. |
+| Clean structure, tests, README | **Done** | Hexagonal layers; tests + coverage commands; CI workflow. |
+| Docker / compose story | **Done** | `docker-compose.yml`, Dockerfiles, `.env.example`. |
+| OpenAPI contract | **Done** | `api/docs/openapi.yaml`; optional Swagger UI service. |
+| Coverage / test evidence | **Done** | `./scripts/coverage.sh`, README, Phase 5. |
+| **Share prompts / AI usage** | **Partial** | See **§15** — transcript snapshot in repo; ongoing chats are not auto-exported. |
+
+### 13.2 Initial plan request vs implementation
+
+| Planned / discussed | Delivered | Gap or note |
+|---------------------|-----------|-------------|
+| React + **Bulma** | Custom **CSS** (`calculator.css`) | Visual stack changed; Bulma removed from deps as unused. |
+| **Metrics** “hooks” / readiness beyond mirror | **Logs** + health endpoints; **no** `/metrics` or Prometheus | Stretch in §6; structured `slog` only. |
+| **Idempotency-Key** story | Header **ignored** + documented | No persistence; correct for stateless `calculate`. |
+| **Ports** for Logger / Metrics / Idempotency in hex diagram | **Logger** wired; metrics/idempotency **dotted “future”** | Interfaces not extracted as separate packages. |
+| **Contract tests** (schemathesis, etc.) | **Not** automated | Manual OpenAPI + Redocly lint / optional `openapi-verify` profile. |
+| **Production-like** static web behind nginx | **Not** default path | Dev = Vite in Compose; API has prod `Dockerfile`; full static+nginx is stretch. |
+| **2–4 hour** scope guardrails | Phases 0–5 marked **Done** | Phase 6 still “optional stretch” for extra polish. |
+
+### 13.3 Known product / UX gaps (non-blocking)
+
+- **`main.tsx`** not covered by unit tests (bootstrap only).  
+- **Keyboard** shortcuts are implemented but not exhaustively enumerated in automated tests.  
+- **Offline / API down**: generic network message; no retry or queue.  
+- **Accessibility**: some keys rely on visible symbols; not a full WCAG audit.
+
+---
+
+## 14. Security concerns, caveats, and tradeoffs
+
+### 14.1 Security (current posture)
+
+| Topic | Mitigation | Residual risk / caveat |
+|-------|------------|-------------------------|
+| **Injection** | No `eval`, no SQL; JSON decode with limits and `DisallowUnknownFields`; math is fixed ops on floats | Not an injection surface; **float parsing** is standard library only. |
+| **XSS** | React text nodes for display/errors; JSON encoder sets **escape HTML** on responses | If future fields embed HTML, keep escaping discipline. |
+| **CORS** | **Allowlist** via `CORS_ORIGINS`; defaults are dev localhost origins | Misconfiguration in prod could block or overexpose; **no credentials** for anonymous API. |
+| **DoS / abuse** | **16 KiB** body cap; **in-memory rate limit** per IP | Single-node only; map can grow (bounded + idle prune); **not** a substitute for WAF/edge limits. |
+| **Client IP for rate limit** | **`RemoteAddr`** by default; **`TRUST_X_FORWARDED_FOR`** only behind a **trusted** proxy | If enabled without a trusted edge, clients may spoof **X-Forwarded-For**. |
+| **TLS** | Not terminated in app | Dev uses HTTP; production should use **TLS at load balancer** or ingress. |
+| **AuthN / AuthZ** | **None** (public calculator API) | Anyone who can reach the network can call `calculate`; acceptable for exercise, **not** for sensitive workloads. |
+| **Secrets** | `.env` gitignored; no keys in repo | Rotate if any real secret is ever added. |
+| **Dependencies** | `go mod`, `npm audit` in CI hygiene | Periodic **`npm audit`** / Go vuln scans recommended. |
+
+### 14.2 Caveats (correctness & operations)
+
+- **IEEE 754**: Binary floats; decimal literals like `0.1` are approximated; **display rounding** is cosmetic—API returns raw `float64`.  
+- **Non-finite results** (overflow, `0^negative`) return **`422 INVALID_RESULT`**, not raw `Inf`/`NaN` in JSON.  
+- **Rate limiting** is **best-effort** fairness, not cryptographic or anti-bot grade.  
+- **Health vs readiness**: both mirror liveness today; **readiness** does not yet check downstream deps (none defined).  
+- **Idempotency**: safe to retry `POST` for identical inputs only in the sense of **pure** math—no server-side dedupe by `Idempotency-Key`.
+
+### 14.3 Tradeoffs (why not “everything”)
+
+| Choice | Benefit | Cost |
+|--------|---------|------|
+| **Monolith API binary** | Simple deploy, one process | No separate “BFF” for web-specific shaping. |
+| **Single `POST /v1/calculate`** | One contract, easy OpenAPI | Larger handler; unary/binary share one DTO. |
+| **In-memory rate limit** | Zero infra | Not shared across replicas; reset on restart. |
+| **Hand-maintained OpenAPI** | No codegen lock-in | Spec can drift—**lint in CI** / Redocly mitigates. |
+| **Vite dev in Docker** | Fast HMR, matches README | Not identical to “static nginx prod” without extra image. |
+
+---
+
+## 15. Agent transcript (prompts & AI-assisted planning)
+
+For submissions that ask for **prompts** or a log of AI-assisted work, the repository includes a **snapshot** of the Cursor agent conversation that drove early planning:
+
+- **`docs/transcripts/cursor-agent-transcript.jsonl`** — JSON Lines export (may contain **local file paths** from the developer machine).  
+- **`docs/transcripts/README.md`** — Short description of format and privacy note.
+
+Later implementation sessions may exist only in Cursor’s UI unless exported the same way.
 
 ---
 

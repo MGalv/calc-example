@@ -164,6 +164,82 @@ func TestCalculate_PayloadTooLarge(t *testing.T) {
 	}
 }
 
+func TestCalculate_MethodNotAllowed(t *testing.T) {
+	t.Parallel()
+	srv := httptest.NewServer(&CalculateHandler{Svc: app.CalculateService{}})
+	t.Cleanup(srv.Close)
+
+	req, _ := http.NewRequest(http.MethodGet, srv.URL, nil)
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusMethodNotAllowed {
+		t.Fatalf("status %d want 405", res.StatusCode)
+	}
+}
+
+func TestCalculate_UnknownOp(t *testing.T) {
+	t.Parallel()
+	srv := httptest.NewServer(&CalculateHandler{Svc: app.CalculateService{}})
+	t.Cleanup(srv.Close)
+
+	body := `{"op":"nope","a":1,"b":2}`
+	req, _ := http.NewRequest(http.MethodPost, srv.URL, strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusBadRequest {
+		t.Fatalf("status %d want 400", res.StatusCode)
+	}
+	var out errorEnvelope
+	if err := json.NewDecoder(res.Body).Decode(&out); err != nil {
+		t.Fatal(err)
+	}
+	if out.Error.Code != "VALIDATION_ERROR" {
+		t.Fatalf("code %q", out.Error.Code)
+	}
+}
+
+func TestCalculate_EmptyBody(t *testing.T) {
+	t.Parallel()
+	srv := httptest.NewServer(&CalculateHandler{Svc: app.CalculateService{}})
+	t.Cleanup(srv.Close)
+
+	req, _ := http.NewRequest(http.MethodPost, srv.URL, nil)
+	req.Header.Set("Content-Type", "application/json")
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusBadRequest {
+		t.Fatalf("status %d want 400", res.StatusCode)
+	}
+}
+
+func TestCalculate_TrailingJSON(t *testing.T) {
+	t.Parallel()
+	srv := httptest.NewServer(&CalculateHandler{Svc: app.CalculateService{}})
+	t.Cleanup(srv.Close)
+
+	body := `{"op":"add","a":1,"b":2}{}`
+	req, _ := http.NewRequest(http.MethodPost, srv.URL, strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusBadRequest {
+		t.Fatalf("status %d want 400", res.StatusCode)
+	}
+}
+
 func TestFullStack_RequestIDAndCORS(t *testing.T) {
 	t.Parallel()
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))

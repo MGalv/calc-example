@@ -70,7 +70,7 @@ cd web && npm test && npm run build
 
 ## API usage
 
-Calculator logic runs on the server. **`POST /v1/calculate`** accepts JSON `{ "op", "a", "b" }`; supported operations include **`add`**, **`subtract`**, **`multiply`**, **`divide`**, **`power`**, **`sqrt`**, **`percent`** (see **OpenAPI** for unary vs binary rules). See **`api/docs/openapi.yaml`** for schemas, headers, and all response codes.
+Calculator logic runs on the server. **`POST /v1/calculate`** accepts JSON `{ "op", "a", "b" }`; supported operations include **`add`**, **`subtract`**, **`multiply`**, **`divide`**, **`power`**, **`sqrt`**, **`percent`** (see **OpenAPI** for unary vs binary rules). The **`percent`** op is **`a/100`** at the API; the keypad builds relative-% behavior on top (documented in **[`docs/PERCENT_TEST_MATRIX.md`](docs/PERCENT_TEST_MATRIX.md)**). See **`api/docs/openapi.yaml`** for schemas, headers, and all response codes.
 
 ### OpenAPI
 
@@ -141,23 +141,31 @@ cd web && npm install && npm test && npm run build
 (cd web && npm test && npm run build)
 ```
 
-### Coverage reports (assignment deliverable)
+### Coverage reports (Phase 5)
 
-**API (Go):**
+**One command (API + web):**
+
+```bash
+./scripts/coverage.sh
+```
+
+**API (Go) only:**
 
 ```bash
 cd api && go test ./... -coverprofile=coverage.out -covermode=atomic && go tool cover -func=coverage.out
 ```
 
-Optional HTML report: `go tool cover -html=coverage.out -o coverage.html` (open `coverage.html` in a browser).
+Optional HTML report: `cd api && go tool cover -html=coverage.out -o coverage.html` (then open `coverage.html`).
 
-**Web (Vitest):**
+**Web (Vitest) only:**
 
 ```bash
 cd web && npm run test:coverage
 ```
 
-Generates text summary and `coverage/` output (see `web/package.json` for the exact command).
+Writes text + HTML under `web/coverage/` (gitignored).
+
+**CI:** GitHub Actions runs **`go test ./... -race -cover`** and **`npm test`** + **`npm run build`** on push/PR (see [`.github/workflows/ci.yml`](.github/workflows/ci.yml)).
 
 ## Production API image (no Compose required)
 
@@ -169,6 +177,9 @@ docker run --rm -p 8080:8080 calc-api:local
 ## Project layout
 
 ```
+scripts/           # coverage.sh — run API + web tests with coverage
+.github/workflows/ # CI: Go + Node
+docs/              # PERCENT_TEST_MATRIX.md, transcripts/ (Cursor agent JSONL export)
 api/                 # Go module: calc-excercise/api
   docs/            # openapi.yaml (+ redocly.yaml for lint)
   cmd/server/      # HTTP entrypoint

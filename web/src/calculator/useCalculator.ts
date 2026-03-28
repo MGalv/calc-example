@@ -11,6 +11,7 @@ import {
   SYM,
   type BinaryOp,
 } from "./calculatorModel";
+import { resolvePercentKey } from "./percentSemantics";
 
 export function useCalculator() {
   const [display, setDisplay] = useState("0");
@@ -85,10 +86,28 @@ export function useCalculator() {
       const v = parseDisplay(ctx.disp);
       setLoading(true);
       try {
-        const r = await calculate({ op, a: v, b: 0 });
+        if (op === "percent") {
+          const r = await resolvePercentKey(ctx.acc, ctx.pend, v, calculate);
+          if (r.mode === "binary") {
+            setDisplay(formatNum(r.newOperand));
+            setOverwrite(true);
+            setPreview(`${formatNum(r.acc)} ${SYM[r.pend]} ${formatNum(r.newOperand)}`);
+            setAccumulator(r.acc);
+            setPendingOp(r.pend);
+          } else {
+            setDisplay(formatNum(r.value));
+            setOverwrite(true);
+            setPreview(`${formatNum(v)}% → ${formatNum(r.value)}`);
+            setAccumulator(null);
+            setPendingOp(null);
+          }
+          return;
+        }
+
+        const r = await calculate({ op: "sqrt", a: v, b: 0 });
         setDisplay(formatNum(r));
         setOverwrite(true);
-        setPreview(op === "sqrt" ? `√(${formatNum(v)})` : `${formatNum(v)}%`);
+        setPreview(`√(${formatNum(v)})`);
         setAccumulator(null);
         setPendingOp(null);
       } catch (e) {
