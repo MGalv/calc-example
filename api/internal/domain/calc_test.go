@@ -20,6 +20,10 @@ func TestCalculate(t *testing.T) {
 		{"multiply", OpMultiply, 7, 6, 42, nil},
 		{"divide", OpDivide, 9, 3, 3, nil},
 		{"divide by zero", OpDivide, 1, 0, 0, ErrDivisionByZero},
+		{"power", OpPower, 2, 3, 8, nil},
+		{"sqrt", OpSqrt, 9, 0, 3, nil},
+		{"sqrt negative", OpSqrt, -1, 0, 0, ErrNegativeSqrt},
+		{"percent", OpPercent, 25, 0, 0.25, nil},
 		{"nan", OpAdd, math.NaN(), 1, 0, ErrNonFiniteOperand},
 		{"inf", OpAdd, 1, math.Inf(1), 0, ErrNonFiniteOperand},
 	}
@@ -52,5 +56,18 @@ func TestParseOp(t *testing.T) {
 	_, err = ParseOp("nope")
 	if err != ErrUnknownOp {
 		t.Fatalf("ParseOp(nope) err = %v, want ErrUnknownOp", err)
+	}
+}
+
+func TestParseOp_allSupported(t *testing.T) {
+	t.Parallel()
+	for _, name := range []string{"add", "subtract", "multiply", "divide", "power", "sqrt", "percent"} {
+		op, err := ParseOp(name)
+		if err != nil {
+			t.Fatalf("ParseOp(%q) err = %v", name, err)
+		}
+		if string(op) != name {
+			t.Fatalf("ParseOp(%q) = %q", name, op)
+		}
 	}
 }

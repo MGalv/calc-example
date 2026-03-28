@@ -1,9 +1,15 @@
 /**
- * Client for POST /v1/calculate. Server is the source of truth for math;
- * this module only serializes requests and maps HTTP + JSON errors.
+ * Client for POST /v1/calculate. Server is the source of truth for math.
  */
 
-export type Op = "add" | "subtract" | "multiply" | "divide";
+export type Op =
+  | "add"
+  | "subtract"
+  | "multiply"
+  | "divide"
+  | "power"
+  | "sqrt"
+  | "percent";
 
 export interface CalculatePayload {
   op: Op;

@@ -45,6 +45,39 @@ func TestCalculate_OK(t *testing.T) {
 	}
 }
 
+func TestCalculate_Power(t *testing.T) {
+	t.Parallel()
+	srv := httptest.NewServer(&CalculateHandler{Svc: app.CalculateService{}})
+	t.Cleanup(srv.Close)
+
+	body := `{"op":"power","a":2,"b":2}`
+	req, err := http.NewRequest(http.MethodPost, srv.URL, strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("status %d", res.StatusCode)
+	}
+	var out struct {
+		Data struct {
+			Result float64 `json:"result"`
+		} `json:"data"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&out); err != nil {
+		t.Fatal(err)
+	}
+	if out.Data.Result != 4 {
+		t.Fatalf("result %v want 4", out.Data.Result)
+	}
+}
+
 func TestCalculate_DivisionByZero(t *testing.T) {
 	t.Parallel()
 	srv := httptest.NewServer(&CalculateHandler{Svc: app.CalculateService{}})

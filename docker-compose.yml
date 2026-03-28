@@ -39,6 +39,17 @@ services:
         "npm ci && exec npm run dev -- --host 0.0.0.0 --port 5173",
       ]
 
+  # Swagger UI — API docs (OpenAPI 3). After `docker compose up`, open:
+  #   http://localhost:${SWAGGER_UI_PORT:-8091}
+  swagger-ui:
+    image: swaggerapi/swagger-ui:v5.18.2
+    ports:
+      - "${SWAGGER_UI_PORT:-8091}:8080"
+    environment:
+      SWAGGER_JSON: /openapi.yaml
+    volumes:
+      - ./api/docs/openapi.yaml:/usr/share/nginx/html/openapi.yaml:ro
+
   # OpenAPI lint (not started by `docker compose up`). Run:
   #   docker compose --profile lint run --rm openapi-lint
   openapi-lint:

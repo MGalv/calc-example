@@ -43,6 +43,12 @@ func (CalculateService) Run(opStr string, a, b float64) (float64, *Problem) {
 			Message: "operands must be finite numbers",
 			Status:  400,
 		}
+	case errors.Is(err, domain.ErrNegativeSqrt):
+		return 0, &Problem{
+			Code:    "INVALID_OPERAND",
+			Message: "square root of negative number is not allowed",
+			Status:  422,
+		}
 	default:
 		return 0, &Problem{
 			Code:    "VALIDATION_ERROR",

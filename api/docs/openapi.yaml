@@ -76,9 +76,12 @@ paths:
     post:
       tags: [Calculator]
       operationId: calculate
-      summary: Perform a binary calculation
+      summary: Perform a calculation
       description: |
         Executes `op` on operands `a` and `b`. Operands must be finite JSON numbers (not NaN/Inf).
+
+        * **Binary** (`add`, `subtract`, `multiply`, `divide`, `power`): both `a` and `b` are used (`power` is _a_ raised to _b_).
+        * **Unary** (`sqrt`, `percent`): only `a` is used; `b` must still be present and finite (typically `0`).
 
         Other HTTP methods on this path return **405** with the standard error envelope.
       parameters:
@@ -103,6 +106,24 @@ paths:
                   op: divide
                   a: 1
                   b: 0
+              power:
+                summary: Exponentiation (2³)
+                value:
+                  op: power
+                  a: 2
+                  b: 3
+              sqrt:
+                summary: Square root (unary; b ignored)
+                value:
+                  op: sqrt
+                  a: 9
+                  b: 0
+              percent:
+                summary: Percent as decimal (unary; b ignored)
+                value:
+                  op: percent
+                  a: 25
+                  b: 0
       responses:
         "200":
           description: Result of the operation
@@ -118,6 +139,10 @@ paths:
                   value:
                     data:
                       result: 5
+                power:
+                  value:
+                    data:
+                      result: 8
         "400":
           description: Validation or parse error
           headers:
@@ -174,6 +199,12 @@ paths:
                     error:
                       code: DIVISION_BY_ZERO
                       message: division by zero is not allowed
+                      request_id: 550e8400e29b41d4a716446655440000
+                negativeSqrt:
+                  value:
+                    error:
+                      code: INVALID_OPERAND
+                      message: square root of negative number is not allowed
                       request_id: 550e8400e29b41d4a716446655440000
         "429":
           description: Too many requests (per-IP rate limit)
@@ -241,16 +272,17 @@ components:
       properties:
         op:
           type: string
-          description: Binary operation name.
-          enum: [add, subtract, multiply, divide]
+          description: >
+            Operation name. Binary ops use both `a` and `b`. Unary ops (`sqrt`, `percent`) use `a` only; `b` is ignored but must still be a finite JSON number.
+          enum: [add, subtract, multiply, divide, power, sqrt, percent]
         a:
           type: number
           format: double
-          description: Left operand.
+          description: Left operand (or sole operand for sqrt/percent).
         b:
           type: number
           format: double
-          description: Right operand.
+          description: Right operand (ignored for sqrt and percent).
 
     CalculateSuccess:
       type: object
@@ -278,6 +310,7 @@ components:
               enum:
                 - VALIDATION_ERROR
                 - DIVISION_BY_ZERO
+                - INVALID_OPERAND
                 - PAYLOAD_TOO_LARGE
                 - RATE_LIMITED
                 - INTERNAL_ERROR
