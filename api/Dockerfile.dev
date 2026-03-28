@@ -1,6 +1,10 @@
 # Development: Go toolchain + module cache; source mounted by compose.
 FROM golang:1.23-bookworm
 
+# Used by Compose healthcheck (`curl` is not in the base golang image).
+RUN apt-get update && apt-get install -y --no-install-recommends curl \
+	&& rm -rf /var/lib/apt/lists/*
+
 WORKDIR /src
 
 COPY go.mod ./

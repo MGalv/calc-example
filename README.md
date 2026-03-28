@@ -1,6 +1,6 @@
 # Calculator (full-stack exercise)
 
-Monorepo layout: **`api/`** (Go REST service) and **`web/`** (React 19 + TypeScript + Bulma). See [`IMPLEMENTATION_PLAN.md`](IMPLEMENTATION_PLAN.md) for architecture and phased delivery.
+Monorepo layout: **`api/`** (Go REST service) and **`web/`** (React 19 + TypeScript + custom CSS). See [`IMPLEMENTATION_PLAN.md`](IMPLEMENTATION_PLAN.md) for architecture and phased delivery.
 
 ## Prerequisites
 
@@ -36,9 +36,30 @@ WEB_PORT=5174 docker compose up --build
 
 Stop: `Ctrl+C` or `docker compose down`.
 
-## Frontend (Phase 3)
+### Compose services and env
 
-The **web** app is a Bulma-styled calculator form: pick **operation**, enter **a** and **b**, then **Calculate**. Results and validation errors come from **`POST /v1/calculate`** (same contract as [`api/docs/openapi.yaml`](api/docs/openapi.yaml)).
+| Service | Role |
+|--------|------|
+| **`api`** | `go run ./cmd/server` with `./api` bind-mounted; **`Dockerfile.dev`** installs **`curl`** for the Compose **healthcheck** (not present in the stock `golang` image). |
+| **`web`** | `npm ci` then Vite on **5173**; depends on **`api`** being healthy. **`VITE_DOCKER_API=http://api:8080`** drives the Vite proxy for `/v1/*`. |
+| **`swagger-ui`** (optional) | Serves Swagger UI with the mounted **`openapi.yaml`** — [http://localhost:8091](http://localhost:8091) by default; set **`SWAGGER_UI_PORT`**. |
+| **`openapi-lint` / `openapi-verify`** | Profiles **`lint`** and **`docs`** — one-shot spec checks, not started by `docker compose up`. |
+
+**API environment (see [`.env.example`](.env.example)):**
+
+- **`CORS_ORIGINS`** — comma-separated browser origins allowed for CORS.
+- **`TRUST_X_FORWARDED_FOR`** — set to `1` / `true` / `yes` only when the API runs **behind a trusted reverse proxy** that sets **`X-Forwarded-For`** correctly. Otherwise the rate limiter uses **`RemoteAddr`** only (clients cannot spoof their IP via `X-Forwarded-For`).
+- Per-IP rate limiting evicts **idle** IPs after **30 minutes** and caps tracked IPs at **4096** (single-node dev; not a distributed limiter).
+
+Validate the compose file without starting containers:
+
+```bash
+docker compose config
+```
+
+## Frontend
+
+The **web** app is a **responsive keypad calculator** (digits, operators, `^`, `√`, `%`, etc.). All math runs on the API: each evaluation calls **`POST /v1/calculate`** (same contract as [`api/docs/openapi.yaml`](api/docs/openapi.yaml)); the UI shows API error messages (e.g. division by zero, invalid operands, non-finite results).
 
 - **Docker / Vite dev:** leave **`VITE_API_BASE`** unset so the browser calls **relative** `/v1/calculate` on the Vite origin; the dev server **proxies** `/v1` to the API (see `web/vite.config.ts`).
 - **Static build on another origin:** set **`VITE_API_BASE`** at build time (see [`web/.env.example`](web/.env.example)).
@@ -49,7 +70,7 @@ cd web && npm test && npm run build
 
 ## API usage
 
-Calculator logic runs on the server. **`POST /v1/calculate`** accepts JSON `{ "op", "a", "b" }` with `op` in `add` | `subtract` | `multiply` | `divide`. See the **OpenAPI 3** contract for schemas, headers, and all response codes.
+Calculator logic runs on the server. **`POST /v1/calculate`** accepts JSON `{ "op", "a", "b" }`; supported operations include **`add`**, **`subtract`**, **`multiply`**, **`divide`**, **`power`**, **`sqrt`**, **`percent`** (see **OpenAPI** for unary vs binary rules). See **`api/docs/openapi.yaml`** for schemas, headers, and all response codes.
 
 ### OpenAPI
 
@@ -120,6 +141,24 @@ cd web && npm install && npm test && npm run build
 (cd web && npm test && npm run build)
 ```
 
+### Coverage reports (assignment deliverable)
+
+**API (Go):**
+
+```bash
+cd api && go test ./... -coverprofile=coverage.out -covermode=atomic && go tool cover -func=coverage.out
+```
+
+Optional HTML report: `go tool cover -html=coverage.out -o coverage.html` (open `coverage.html` in a browser).
+
+**Web (Vitest):**
+
+```bash
+cd web && npm run test:coverage
+```
+
+Generates text summary and `coverage/` output (see `web/package.json` for the exact command).
+
 ## Production API image (no Compose required)
 
 ```bash
@@ -138,13 +177,21 @@ api/                 # Go module: calc-excercise/api
   internal/httpserver/ # Routes, middleware (CORS, rate limit, recovery, …)
   Dockerfile       # Production-oriented image
   Dockerfile.dev   # Dev image used by compose
-web/               # Vite + React + TypeScript + Bulma
+web/               # Vite + React + TypeScript + calculator UI CSS
   src/api/         # fetch client for /v1/calculate
+  src/calculator/  # Calculator.tsx, useCalculator.ts, calculatorModel.ts, CSS
   .env.example     # optional VITE_API_BASE
   Dockerfile.dev   # Dev image used by compose
 docker-compose.yml
 .env.example
 ```
+
+## Design decisions (summary)
+
+- **Server-side math:** The Go API is the source of truth for all operations; the React app sends operands and `op` as JSON and renders returned errors. This avoids client/server drift and keeps edge cases (division by zero, non-finite operands/results) in one place.
+- **Layering:** `domain` (pure math + errors) → `app` (maps domain errors to stable API codes) → `httpserver` (JSON, limits, middleware). No database, so **N+1 queries do not apply**.
+- **Security:** JSON bodies are size-limited, `DisallowUnknownFields()` is enabled, and responses use `json.Encoder` with HTML escaping. UI text is rendered as React text nodes (no `dangerouslySetInnerHTML`). Configure **`CORS_ORIGINS`** for browser clients. Rate limiting uses **`RemoteAddr`** by default; set **`TRUST_X_FORWARDED_FOR=1`** only behind a **trusted** proxy that sets **`X-Forwarded-For`** correctly.
+- **Frontend structure:** Pure display/parsing helpers live in **`calculatorModel.ts`**; interaction state and effects live in **`useCalculator.ts`**; **`Calculator.tsx`** is presentation only.
 
 ## License
 

@@ -20,6 +20,7 @@ coverage.html
 # Node / frontend
 web/node_modules/
 web/dist/
+web/coverage/
 web/.vite/
 *.log
 npm-debug.log*

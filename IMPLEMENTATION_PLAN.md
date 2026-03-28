@@ -1,6 +1,6 @@
 # Full-Stack Calculator — Implementation Plan
 
-**Goal:** Validate architecture and workflow before coding. This document is the contract for a monorepo (`api/` Go, `web/` React 19 + TypeScript + Bulma): server-owned math, REST + JSON, production-minded cross-cutting concerns, and a clear **2–4 hour core** vs **stretch** boundary.
+**Goal:** Validate architecture and workflow before coding. This document is the contract for a monorepo (`api/` Go, `web/` React 19 + TypeScript + custom CSS): server-owned math, REST + JSON, production-minded cross-cutting concerns, and a clear **2–4 hour core** vs **stretch** boundary.
 
 **Default stance:** boring and correct over clever.
 
@@ -11,9 +11,9 @@
 | **0** — Repo & tooling | **Done** | `api/` + `web/`, version pins, Docker Compose as default dev path, `go test` / `npm test` / `npm run build` documented |
 | **1** — Domain + HTTP | **Done** | `internal/domain` + `internal/app` + `internal/httpserver`; `POST /v1/calculate`; CORS, body limit, request ID, rate limit, recovery; stable JSON errors |
 | **2** — OpenAPI | **Done** | `api/docs/openapi.yaml` + `redocly.yaml`; README API section aligned with spec |
-| **3** — Frontend UI | **Done** | Bulma form, `fetch` + stable error envelope, Vitest + RTL + API client tests |
-| **4** — Docker polish | Partial | Compose exists; align README if ports/env change |
-| **5** — Tests & coverage | Partial | Go domain + HTTP tests; web tests for App + `calculate` client; document coverage commands |
+| **3** — Frontend UI | **Done** | Keypad UI + `fetch` + stable error envelope, Vitest + RTL + API client tests |
+| **4** — Docker polish | **Done** | Compose `api` + `web` + optional Swagger UI; healthchecks (`curl` in dev API image); `.env.example` + README aligned; `docker compose config` sanity check |
+| **5** — Tests & coverage | **Done** | Domain + HTTP + app error-mapping tests; Vitest (App, API client, `calculatorModel`); `go test -cover` + `npm run test:coverage` documented |
 
 ---
 
@@ -293,19 +293,21 @@ Expose minimally in OpenAPI or a short “Operational endpoints” section in RE
 
 ### Phase 3 — Frontend
 
-- **Do:** Bulma layout; form for op + operands; `fetch` with error handling; mobile-friendly (viewport meta, stacked controls).
+- **Do:** Responsive keypad layout; `fetch` with error handling; mobile-friendly (viewport meta, touch targets).
 - **Acceptance:** Works against local API; shows server validation errors; no business logic beyond UX hints.
 - **Status (done):** `web/src/App.tsx` + `web/src/api/calculate.ts`; client-side hints for empty/invalid numerics; server messages for API errors; tests in `App.test.tsx` and `calculate.test.ts`; RTL `cleanup` in `src/test/setup.ts`.
 
 ### Phase 4 — Docker & docs
 
-- **Do:** `docker compose` for `api` + `web` (dev: Vite proxy to API or explicit `VITE_API_URL`); `.env.example`.
-- **Acceptance:** One command brings up stack; README matches behavior.
+- **Do:** `docker compose` for `api` + `web` (dev: Vite proxy via `VITE_DOCKER_API`); `.env.example` for ports and optional CORS / `TRUST_X_FORWARDED_FOR`; API dev image includes `curl` for Compose healthchecks; optional Swagger UI + OpenAPI lint profiles.
+- **Acceptance:** One command brings up stack; README documents services, env vars, and `docker compose config`; ports overridable via `.env`.
+- **Status (done):** `docker-compose.yml` with `depends_on` + health gate for `web`; README Compose section; production `api/Dockerfile` uses `wget` for healthcheck.
 
 ### Phase 5 — Tests & coverage
 
-- **Do:** Go: table tests for domain + handler/integration tests (httptest); frontend: Vitest + RTL for a few components and API client error paths; document `go test -cover ./...` and `npm run test -- --coverage`.
+- **Do:** Go: table tests for domain + handler/integration tests (httptest); app-layer mapping tests; frontend: Vitest + RTL + pure helper tests; document `go test -cover ./...` and `npm run test:coverage`.
 - **Acceptance:** Coverage commands documented; critical paths tested.
+- **Status (done):** `internal/app/calculate_test.go`; `calculatorModel.test.ts`; README coverage section; rate limiter bounded + idle eviction in middleware.
 
 ### Phase 6 — Optional stretch (time permitting)
 
@@ -322,7 +324,7 @@ Expose minimally in OpenAPI or a short “Operational endpoints” section in RE
 3. Hexagonal split (domain vs HTTP)
 4. Request ID + structured logs + recovery
 5. OpenAPI file + README examples
-6. React UI + Bulma + responsive basics
+6. React UI + responsive keypad + CSS
 7. Docker compose dev story
 8. Unit tests domain + one integration path; frontend smoke tests
 
@@ -345,10 +347,10 @@ Expose minimally in OpenAPI or a short “Operational endpoints” section in RE
 
 ## 8. Docker / Dev Story
 
-- **api:** Dev image or local `go run` inside container with air/live reload optional; expose e.g. `:8080`.  
-- **web:** Vite dev server with env `VITE_API_BASE_URL=http://api:8080` or host networking for local browser.  
-- **Compose:** Service `api`, service `web`, shared network; document host vs container URLs for browser (often `localhost` for both with published ports).  
-- **Production-like (optional):** Build static web into nginx image; API as minimal distroless/static binary—document as “stretch” not required for exercise.
+- **api:** Dev image (`Dockerfile.dev`) runs `go run ./cmd/server`; **`curl`** installed for Compose healthchecks; expose **`:8080`**.  
+- **web:** Vite dev server; **`VITE_DOCKER_API=http://api:8080`** in Compose so `vite.config.ts` proxies `/v1` to the API container.  
+- **Compose:** Services **`api`** + **`web`** (+ optional **Swagger UI**); **`web` depends on `api` healthy**; document host ports via **`.env`**.  
+- **Production-like (optional):** `api/Dockerfile` multi-stage binary + Alpine + **`wget`** healthcheck; static web build is a stretch beyond the default dev Compose story.
 
 ---
 

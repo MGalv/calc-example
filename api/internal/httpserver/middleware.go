@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"os"
 	"runtime/debug"
 	"strings"
 	"sync"
@@ -107,42 +108,87 @@ func RateLimitMiddleware(rps float64, burst int) func(http.Handler) http.Handler
 	}
 }
 
+const (
+	rateLimitMaxIPs   = 4096
+	rateLimitIdleDrop = 30 * time.Minute
+)
+
+type ipEntry struct {
+	lim      *rate.Limiter
+	lastSeen time.Time
+}
+
 type ipRateLimiter struct {
-	mu    sync.Mutex
-	ips   map[string]*rate.Limiter
-	rate  rate.Limit
-	burst int
+	mu       sync.Mutex
+	ips      map[string]*ipEntry
+	rate     rate.Limit
+	burst    int
+	maxIPs   int
+	idleDrop time.Duration
 }
 
 func newIPRateLimiter(rps float64, burst int) *ipRateLimiter {
 	return &ipRateLimiter{
-		ips:   make(map[string]*rate.Limiter),
-		rate:  rate.Limit(rps),
-		burst: burst,
+		ips:      make(map[string]*ipEntry),
+		rate:     rate.Limit(rps),
+		burst:    burst,
+		maxIPs:   rateLimitMaxIPs,
+		idleDrop: rateLimitIdleDrop,
 	}
 }
 
 func (l *ipRateLimiter) allow(ip string) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	lim, ok := l.ips[ip]
+	now := time.Now()
+	e, ok := l.ips[ip]
 	if !ok {
-		lim = rate.NewLimiter(l.rate, l.burst)
-		l.ips[ip] = lim
+		if len(l.ips) >= l.maxIPs {
+			l.pruneIdleUnlocked(now)
+		}
+		if len(l.ips) >= l.maxIPs {
+			for addr := range l.ips {
+				delete(l.ips, addr)
+				break
+			}
+		}
+		e = &ipEntry{lim: rate.NewLimiter(l.rate, l.burst), lastSeen: now}
+		l.ips[ip] = e
 	}
-	return lim.Allow()
+	e.lastSeen = now
+	return e.lim.Allow()
 }
 
+func (l *ipRateLimiter) pruneIdleUnlocked(now time.Time) {
+	cutoff := now.Add(-l.idleDrop)
+	for addr, e := range l.ips {
+		if e.lastSeen.Before(cutoff) {
+			delete(l.ips, addr)
+		}
+	}
+}
+
+// clientIP returns the remote address for rate limiting. By default only
+// RemoteAddr is used so clients cannot spoof X-Forwarded-For. Set
+// TRUST_X_FORWARDED_FOR=1 when the API sits behind a trusted reverse proxy
+// that sets X-Forwarded-For correctly.
 func clientIP(r *http.Request) string {
-	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-		parts := strings.Split(xff, ",")
-		return strings.TrimSpace(parts[0])
+	if trustXForwardedFor() {
+		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+			parts := strings.Split(xff, ",")
+			return strings.TrimSpace(parts[0])
+		}
 	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		return r.RemoteAddr
 	}
 	return host
+}
+
+func trustXForwardedFor() bool {
+	v := strings.ToLower(strings.TrimSpace(os.Getenv("TRUST_X_FORWARDED_FOR")))
+	return v == "1" || v == "true" || v == "yes"
 }
 
 // CORSMiddleware allows configured origins (comma-separated env CORS_ORIGINS), defaults to local dev.

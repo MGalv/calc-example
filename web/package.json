@@ -7,10 +7,10 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
-    "bulma": "^1.0.3",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
@@ -21,6 +21,7 @@
     "@types/react": "^19.0.10",
     "@types/react-dom": "^19.0.4",
     "@vitejs/plugin-react": "^4.3.4",
+    "@vitest/coverage-v8": "^3.2.4",
     "jsdom": "^26.0.0",
     "typescript": "~5.7.2",
     "vite": "^6.0.11",
